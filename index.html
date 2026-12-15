@@ -17,9 +17,12 @@ fieldset{padding:0;margin:0;border:0;min-width:0}textarea{min-height:120px;resiz
 [hidden]{display:none!important}img{display:block;width:100%;margin:14px auto;border:1px solid #e0e6e7;-webkit-touch-callout:default}
 #status{color:#975014;font-weight:600}#clearDay{color:#984b34}#preview{padding:12px}#month{font-size:18px;font-weight:bold}
 @media(max-width:420px){section,details{padding:12px}.row{gap:6px}#days{gap:2px}}
-dialog{border:0;border-radius:16px;color:inherit;max-width:min(92vw,440px)}dialog::backdrop{background:#18333c88}#members input{width:0}#members button{flex:none}#assign{width:100%}</style></head><body><main>
+dialog{border:0;border-radius:16px;color:inherit;max-width:min(92vw,440px)}dialog::backdrop{background:#18333c88}#members input{width:0}#members button{flex:none}#assign{width:100%}#safariHelp{display:none}
+@media(max-width:768px),(pointer:coarse){#logout[hidden] ~ #safariHelp{display:block;overflow-wrap:anywhere}}
+</style></head><body><main>
 <h1>鍵当番表</h1><p id="mode"></p>
-<section id="account" hidden><button id="login" class="primary" disabled>Googleでログイン</button> <button id="logout" hidden>画面を閉じる</button><p role="status" id="auth"></p></section><fieldset id="app" disabled hidden>
+<section id="account" hidden><button id="login" class="primary" disabled>Googleでログイン</button> <button id="logout" hidden>画面を閉じる</button><p role="status" id="auth"></p>
+<p id="safariHelp">iPhoneでエラーが出たら、Safariアプリのアドレスバーに次のURLを貼り付けて開いてください。<br>https://key-duty-calendar.github.io/</p></section><fieldset id="app" disabled hidden>
 <section><div class="row"><button id="prev" aria-label="前月">‹</button><input class="grow" aria-label="年月" type="month" id="month" min="1900-01" max="9999-12"><button id="next" aria-label="翌月">›</button></div>
 <div class="row"><label><input type="checkbox" id="rev"> 改訂版</label><button id="save" class="primary">この月を保存</button></div>
 <p id="status" role="status"></p></section>
@@ -66,7 +69,11 @@ function connect(){
  script.onload=()=>{
  const client=google.accounts.oauth2.initTokenClient({
  client_id:config.clientId,scope:scopes,include_granted_scopes:false,
- error_callback:()=>{$('auth').textContent='ログインを完了できませんでした。'},
+ error_callback:error=>{
+  $('auth').textContent=error.type==='popup_failed_to_open'
+   ?'ログイン画面が開きません。ブラウザのポップアップ設定を確認してください。'
+   :'ログインを完了できませんでした。';
+ },
  callback:r=>{
  if(r.error||!r.access_token){$('auth').textContent='権限を確認してください。';return}
  token=r.access_token;expires=Date.now()+Number(r.expires_in)*1000;
