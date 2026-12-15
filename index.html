@@ -19,6 +19,23 @@ fieldset{padding:0;margin:0;border:0;min-width:0}textarea{min-height:120px;resiz
 @media(max-width:420px){section,details{padding:12px}.row{gap:6px}#days{gap:2px}}
 dialog{border:0;border-radius:16px;color:inherit;max-width:min(92vw,440px)}dialog::backdrop{background:#18333c88}#members input{width:0}#members button{flex:none}#assign{width:100%}#safariHelp{display:none}
 @media(max-width:768px),(pointer:coarse){#logout[hidden] ~ #safariHelp{display:block;overflow-wrap:anywhere}}
+#fields{width:100%;max-width:100%}
+.time-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.time-row label{min-width:0}
+.time-row input[type=time]{
+  display:block;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  padding-inline:6px;
+  font-size:16px;
+}
+@supports (-webkit-touch-callout:default){
+  .time-row input[type=time]{-webkit-appearance:none;appearance:none;height:48px}
+}
+.time-row input::-webkit-date-and-time-value{min-width:0;text-align:center}
+@media(max-width:359px){.time-row{grid-template-columns:minmax(0,1fr);gap:0}}
 </style></head><body><main>
 <h1>鍵当番表</h1><p id="mode"></p>
 <section id="account" hidden><button id="login" class="primary" disabled>Googleでログイン</button> <button id="logout" hidden>画面を閉じる</button><p role="status" id="auth"></p>
@@ -29,7 +46,7 @@ dialog{border:0;border-radius:16px;color:inherit;max-width:min(92vw,440px)}dialo
 <section><h2>予定を入力</h2><p>日付を選ぶと、入力内容がすぐに表に反映されます。</p>
 <div id="days"></div>
 <div class="row"><strong class="grow" id="selected"></strong><label><input id="off" type="checkbox"> お休み</label></div>
-<fieldset id="fields"><div class="row"><label>開始<input id="start" type="time"></label><label>終了<input id="end" type="time"></label></div>
+<fieldset id="fields"><div class="time-row"><label>開始<input id="start" type="time"></label><label>終了<input id="end" type="time"></label></div>
 <label>場所<input id="place" placeholder="空欄なら既定の会場" maxlength="80"></label>
 <div class="row"><label>鍵当番（苗字）<input id="name" maxlength="30"></label><label>交代後（任意）<input id="after" maxlength="30"></label></div></fieldset>
 <div class="row"><button id="clearDay">この日を空欄に</button><button class="grow" id="jump">表を見る ↓</button></div>
