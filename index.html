@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ja"><head><meta name="referrer" content="no-referrer"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>鍵当番表</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#18333c;font:16px/1.55 system-ui,sans-serif}main{max-width:790px;margin:auto;padding:16px 14px 48px}
+h1,h2,p{margin:0}h1{font-size:25px}h2,summary{font-size:18px;font-weight:bold}summary{cursor:pointer}
+section,details{background:white;border:1px solid #dce5e7;border-radius:16px;padding:16px;margin:14px 0}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.grow,.row label{flex:1;min-width:0}
+button,select,input,textarea,a{font:inherit;color:inherit;background:white;border:1px solid #bccdd1;padding:9px;border-radius:9px;min-height:46px;min-width:0}
+select,input,textarea{display:block;width:100%;margin:5px 0}label,small,p{font-size:14px;color:#48636b}label{display:block;margin-top:8px}
+input[type=checkbox]{display:inline;width:20px;min-height:auto;height:20px;vertical-align:middle;accent-color:#087365}
+button,a{cursor:pointer;font-weight:600;text-decoration:none;text-align:center}button:disabled{opacity:.45}.primary,a{background:#096b61;color:white;border-color:#096b61}
+fieldset{padding:0;margin:0;border:0;min-width:0}textarea{min-height:120px;resize:vertical}
+#days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin:12px 0}
+#days button{padding:3px 0;font-size:15px;line-height:1.2}#days small{display:block;font-size:10px;overflow:hidden;white-space:nowrap;color:inherit}
+[data-kind=plan]{background:#d6f1e8}[data-kind=rest]{background:#fff0db}#days [aria-pressed=true]{background:#14566a;color:white}
+[hidden]{display:none!important}img{display:block;width:100%;margin:14px auto;border:1px solid #e0e6e7;-webkit-touch-callout:default}
+#status{color:#975014;font-weight:600}#clearDay{color:#984b34}#preview{padding:12px}#month{font-size:18px;font-weight:bold}
+@media(max-width:420px){section,details{padding:12px}.row{gap:6px}#days{gap:2px}}
+dialog{border:0;border-radius:16px;color:inherit;max-width:min(92vw,440px)}dialog::backdrop{background:#18333c88}#members input{width:0}#members button{flex:none}#assign{width:100%}</style></head><body><main>
+<h1>鍵当番表</h1><p id="mode"></p>
+<section id="account" hidden><button id="login" class="primary" disabled>Googleでログイン</button> <button id="logout" hidden>画面を閉じる</button><p role="status" id="auth"></p></section><fieldset id="app" disabled hidden>
+<section><div class="row"><button id="prev" aria-label="前月">‹</button><input class="grow" aria-label="年月" type="month" id="month" min="1900-01" max="9999-12"><button id="next" aria-label="翌月">›</button></div>
+<div class="row"><label><input type="checkbox" id="rev"> 改訂版</label><button id="save" class="primary">この月を保存</button></div>
+<p id="status" role="status"></p></section>
+<section><h2>予定を入力</h2><p>日付を選ぶと、入力内容がすぐに表に反映されます。</p>
+<div id="days"></div>
+<div class="row"><strong class="grow" id="selected"></strong><label><input id="off" type="checkbox"> お休み</label></div>
+<fieldset id="fields"><div class="row"><label>開始<input id="start" type="time"></label><label>終了<input id="end" type="time"></label></div>
+<label>場所<input id="place" placeholder="空欄なら既定の会場" maxlength="80"></label>
+<div class="row"><label>鍵当番（苗字）<input id="name" maxlength="30"></label><label>交代後（任意）<input id="after" maxlength="30"></label></div></fieldset>
+<div class="row"><button id="clearDay">この日を空欄に</button><button class="grow" id="jump">表を見る ↓</button></div>
+</section>
+<button id="assign">前月の続きから割り当て</button>
+<p role="status" id="planStatus"></p>
+<dialog id="plan"><h2>割り当て候補</h2><p id="reason"></p>
+<label>開始メンバー<select id="startMember"></select></label>
+<ol id="suggestions"></ol><button id="apply" class="primary">確認して反映</button> <button id="cancelPlan">戻る</button></dialog>
+<details id="roster"><summary>鍵当番の順番設定</summary>
+<p id="period"></p><p>同姓の方は、区別できる表示名にしてください。</p>
+<div id="members"></div>
+<button id="addMember">＋ 追加</button> <button id="saveRoster" class="primary">年度の順番を保存</button>
+<p id="rosterStatus" role="status"></p></details>
+<details><summary>この月の注意書き・順番</summary><label>注意書き<textarea id="notes" rows="7"></textarea></label><label>鍵当番の順番<textarea id="order" readonly placeholder="年度の順番設定から反映"></textarea></label>
+<button id="defaults">今の注意書きを標準にする</button><p>新しく作る月に使います。保存済みの月は変わりません。</p><p id="defaultStatus" role="status"></p></details>
+<section id="preview"><div class="row"><h2 class="grow">プレビュー</h2><a id="download">PNGを保存</a></div>
+<p id="error" role="alert"></p><img id="png" alt="鍵当番表の保存用画像">
+<p>iPhoneのSafariでは、上の画像を長押しして「写真に保存」を選べます。ダウンロードした場合は「ファイル」で画像を開き、共有ボタンから「画像を保存」を選んでください。</p></section>
+</fieldset><p id="fault" role="alert"></p><button id="retry" hidden>再読み込み</button>
+</main><script>
+'use strict';
+const $=id=>document.getElementById(id), local=location.protocol==='file:';
+$('mode').textContent=local?'端末内テスト版 ｜ このブラウザに保存します':'本人用 ｜ Google スプレッドシートに保存';
+const initial={version:0,notes:'※ 会場と時間をご確認ください。',order:''};
+// Public routing identifiers only. Never put a client secret or access token here.
+const config={origin:'https://key-duty-calendar.github.io',clientId:'45393497357-dh80rs9b78b1v18i7cn21067og34fe2f.apps.googleusercontent.com',deploymentId:'AKfycbwRJSZvozRO3uKI_0vsanw5Rjwa4oM_0CZnd9mhAFw4oqE0F98SdCnr6LKF6Zj7YRrD'};
+const scopes='https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.email';
+let token='',expires=0;
+function connect(){
+ $('account').hidden=false;
+ if(!config.clientId||!config.deploymentId||config.origin!==location.origin||location.protocol!=='https:'||window!==window.top){
+ $('auth').textContent='本人用の接続設定が完了していません。';return;
+ }
+ const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';
+ script.onerror=()=>{$('auth').textContent='認証を読み込めませんでした。'};
+ script.onload=()=>{
+ const client=google.accounts.oauth2.initTokenClient({
+ client_id:config.clientId,scope:scopes,include_granted_scopes:false,
+ error_callback:()=>{$('auth').textContent='ログインを完了できませんでした。'},
+ callback:r=>{
+ if(r.error||!r.access_token){$('auth').textContent='権限を確認してください。';return}
+ token=r.access_token;expires=Date.now()+Number(r.expires_in)*1000;
+ $('auth').textContent='';$('logout').hidden=false;$('login').textContent='再認証';
+ if(!key)begin();else $('auth').textContent='再認証しました。操作をもう一度行ってください。';
+ }});
+ $('login').disabled=false;$('login').onclick=()=>client.requestAccessToken();
+ $('logout').onclick=()=>location.reload();
+ };
+ document.head.append(script);
+}
+async function rpc(method,key,data){
+ if(!local){
+ if(!token||Date.now()+30000>=expires)throw Error('上部の再認証ボタンでログインしてください。');
+ const response=await fetch('https://script.googleapis.com/v1/scripts/'+encodeURIComponent(config.deploymentId)+':run',{
+ method:'POST',redirect:'error',cache:'no-store',credentials:'omit',
+ headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+ body:JSON.stringify({function:method,parameters:data?[key,data]:[key]})});
+ if(!response.ok)throw Error('接続できません。本人のアカウントと権限を確認してください。');
+ const result=await response.json();
+ if(result.error||!result.done||!result.response)throw Error('処理できませんでした。権限・他の画面での更新・文量を確認してください。');
+ const value=result.response.result;
+ if(method==='writeRecord'&&value!==data.version+1)throw Error('保存結果が不明です。再読込して確認してください。');
+ if(key==='defaults'&&!data&&!value)throw Error('初期設定が見つかりません。');
+ return value??null;
+ }
+
+ const id='key-duty-v1:'+key,old=JSON.parse(localStorage.getItem(id));
+ if(!data)return old;
+ if((old?.version||0)!==data.version)throw Error('別の画面で更新されています。再読み込みしてください。');
+ const version=data.version+1;
+ localStorage.setItem(id,JSON.stringify({...data,version}));return version;
+}
+const weekdays=Array.from('日月火水木金土'),ids=['start','end','place','name','after'];
+let record,standard,key,day,year,month,first,count,dirty=false;
+const pad=n=>String(n).padStart(2,'0');
+let roster, draft, editing=false;
+const fiscal=k=>Number(k.slice(0,4))-(Number(k.slice(5))<4);
+const rosterKey=k=>'roster-'+fiscal(k);
+const orderText=list=>list.map(person=>person.name).join(' → ');
+function drawMembers(){
+ $('members').replaceChildren();
+ draft.forEach((person,i)=>{
+  const row=document.createElement('div');
+  row.className='row';
+  const input=document.createElement('input');
+  input.className='grow';
+  input.maxLength=30;
+  input.setAttribute('aria-label',(i+1)+'番目の表示名');
+  input.value=person.name;
+  input.oninput=()=>{person.name=input.value;markDraft()};
+  row.append(input);
+  for(const [label,delta] of [['↑',-1],['↓',1],['削除',0]]){
+   const button=document.createElement('button');
+   button.textContent=label;
+   button.disabled=!draft[i+delta];
+   button.onclick=()=>{
+    draft.splice(i,1);
+    if(delta)draft.splice(i+delta,0,person);
+    markDraft();
+    drawMembers();
+   };
+   row.append(button);
+  }
+  $('members').append(row);
+ });
+}
+function markDraft(){
+ editing=true;
+ $('rosterStatus').textContent='順番に未保存の変更があります';
+}
+$('addMember').onclick=()=>{
+ draft.push({id:crypto.randomUUID(),name:''});
+ markDraft();
+ drawMembers();
+ $('members').lastChild.firstChild.focus();
+};
+$('saveRoster').onclick=async()=>{
+ const members=draft.map(p=>({...p,name:p.name.trim()}));
+ const msg=$('rosterStatus');
+ if(members.some(p=>!p.name)||new Set(members.map(p=>p.name)).size!==members.length){
+  msg.textContent='空欄や同じ表示名があります。';return;
+ }
+ $('app').disabled=true;
+ try{
+  const version=await rpc('writeRecord',rosterKey(key),{version:roster.version,members});
+  roster={version,members};
+  editing=false;
+  msg.textContent='年度の順番を保存しました。保存済みの月の順番は保持されます。';
+  if(!record.version){
+   record.order=$('order').value=orderText(members);
+   render();
+  }
+ }catch(e){msg.textContent=e.message}
+ finally{$('app').disabled=false}
+};
+function practice(e){return !e.off&&e.start&&e.end&&e.start<e.end}
+function available(e){return practice(e)&&!e.name&&!e.after}
+function nextIndex(previous,members){
+ const last=Object.entries(previous?.days||{}).filter(([,e])=>practice(e)&&e.name)
+  .sort(([a],[b])=>Number(b)-Number(a))[0]?.[1];
+ if(!last)return -1;
+ const index=members.findIndex(p=>last.memberId?p.id===last.memberId:p.name===last.name);
+ return index<0?-1:(index+1)%members.length;
+}
+$('cancelPlan').onclick=()=>$('plan').close();
+$('assign').onclick=async()=>{
+ const msg=$('planStatus'), members=roster.members;
+ msg.textContent='';
+ if(editing||!members.length){
+  $('roster').open=true;
+  msg.textContent='この年度の順番を設定して保存してください。';return;
+ }
+ const dates=Object.keys(record.days).filter(d=>available(record.days[d])).sort((a,b)=>a-b);
+ if(!dates.length){msg.textContent='開始・終了を入力した当番未定の日がありません。';return}
+ $('app').disabled=true;
+ try{
+  const prior=month===1?(year-1)+'-12':year+'-'+pad(month-1);
+  const previous=month===4?null:await rpc('readRecord','month-'+prior);
+  const index=nextIndex(previous,members);
+  $('reason').textContent=index<0?'新年度または前月の当番を特定できないため、先頭を候補にしています。':'前月の交代前を含む予定上の当番から続けます。';
+  const select=$('startMember');
+  select.replaceChildren(...members.map((p,i)=>new Option(p.name,i)));
+  select.selectedIndex=Math.max(index,0);
+  const person=i=>members[(select.selectedIndex+i)%members.length];
+  select.onchange=()=>$('suggestions').replaceChildren(...dates.map((d,i)=>{
+   const li=document.createElement('li');
+   li.textContent=d+'日　'+person(i).name;return li;
+  }));
+  select.onchange();
+  $('apply').onclick=()=>{
+   dates.forEach((d,i)=>{
+    const entry=record.days[d];
+    if(available(entry)){
+     entry.name=person(i).name;
+     entry.memberId=person(i).id;
+     marker(d);
+    }
+   });
+   $('plan').close();
+   selectDay(day);
+   update();
+   msg.textContent='候補を反映しました。この月を保存してください。';
+  };
+  $('app').disabled=false;
+  $('plan').showModal();
+ }catch(e){msg.textContent=e.message}
+ finally{$('app').disabled=false}
+};
+function selectDay(d){
+ day=d;const entry=record.days[d]||{};
+ $('selected').textContent=month+'月'+d+'日（'+weekdays[(first+d-1)%7]+'）';
+ $('fields').disabled=$('off').checked=!!entry.off;
+ for(const id of ids)$(id).value=entry[id]||'';
+ for(const b of $('days').querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.value===day));
+}
+function marker(d){
+ const e=record.days[d],b=$('d'+d);
+ b.dataset.kind=e?(e.off?'rest':'plan'):'';
+ b.lastChild.textContent=e?(e.off?'休':Array.from(e.after||e.name||'予定').slice(0,3).join('')):'';
+}
+async function openMonth(k){
+ $('month').value=key||k;
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(k)||k<'1900-01'||k===key)return;
+ if((dirty||editing)&&!confirm('未保存の変更を破棄して月を移動しますか？'))return;
+ $('app').disabled=true;$('fault').textContent='読み込み中…';
+ try{
+ const base=await rpc('readRecord','defaults')||initial;
+ const saved=await rpc('readRecord','month-'+k);
+ roster=await rpc('readRecord',rosterKey(k))||{version:0,members:[]};
+ draft=roster.members.map(p=>({...p}));
+ editing=false;
+ $('period').textContent=fiscal(k)+'年度（4月〜翌年3月）';
+ $('rosterStatus').textContent=$('planStatus').textContent='';
+ drawMembers();
+ $('place').placeholder='空欄なら'+(base.venue||'既定の会場');standard=base;record=saved||{version:0,notes:base.notes,order:orderText(roster.members),days:{},rev:false};
+ key=k;[year,month]=k.split('-').map(Number);first=new Date(year,month-1,1).getDay();count=new Date(year,month,0).getDate();
+ $('month').value=k;$('rev').checked=record.rev;
+ for(const id of ['notes','order'])$(id).value=record[id];
+ $('days').replaceChildren();for(const w of weekdays){const s=document.createElement('small');s.textContent=w;$('days').append(s)}
+ for(let d=1;d<=count;d++){
+ const b=document.createElement('button');b.id='d'+d;b.value=d;b.textContent=d;b.append(document.createElement('small'));b.onclick=()=>selectDay(d);
+ if(d===1)b.style.gridColumnStart=first+1;$('days').append(b);marker(d);
+ }
+ dirty=false;$('status').textContent=saved?'保存済み':'新しい月です';$('defaultStatus').textContent='';
+ selectDay(1);render();$('fault').textContent='';$('retry').hidden=true;
+ }catch(e){$('fault').textContent=e.message;$('retry').hidden=false}
+ finally{$('app').disabled=!key}
+}
+function update(){
+ dirty=true;$('status').textContent='未保存の変更があります';
+ record.rev=$('rev').checked;record.notes=$('notes').value;record.order=$('order').value;
+ const e={off:$('off').checked};$('fields').disabled=e.off;
+ for(const id of ids)e[id]=$(id).value.trim();
+ const old=record.days[day];
+ if(old?.name===e.name&&old.memberId)e.memberId=old.memberId;
+ else if(e.name)e.memberId=roster.members.find(p=>p.name===e.name)?.id;
+ if(e.off||ids.some(id=>e[id]))record.days[day]=e;else delete record.days[day];
+ marker(day);render();
+}
+for(const id of [...ids,'off','notes','order','rev'])$(id).oninput=update;
+$('clearDay').onclick=()=>{delete record.days[day];selectDay(day);update()};
+$('jump').onclick=()=>$('preview').scrollIntoView();
+$('month').onchange=e=>openMonth(e.target.value);
+for(const [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{
+ const date=new Date(year,month-1+n,1);openMonth(date.getFullYear()+'-'+pad(date.getMonth()+1))
+};
+async function save(base){
+ const msg=$(base?'defaultStatus':'status');
+ if(base&&!confirm('今後の新しい月の標準を変更しますか？'))return;
+ $('app').disabled=true;msg.textContent='保存中…';
+ try{
+ const data=base?{version:standard.version,notes:record.notes,order:standard.order}:record;
+ data.version=await rpc('writeRecord',base?'defaults':'month-'+key,data);
+ if(base)standard=data;else dirty=false;
+ msg.textContent=base?'標準を保存しました':'保存しました';
+ }catch(e){msg.textContent='保存できませんでした。'+e.message}
+ finally{$('app').disabled=false}
+}
+$('save').onclick=()=>save(false);$('defaults').onclick=()=>save(true);
+window.addEventListener('beforeunload',e=>{if(dirty||editing){e.preventDefault();e.returnValue=''}});
+$('retry').onclick=()=>location.reload();
+</script>
+
+<script>
+const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+function font(size,bold=false){ctx.font=(bold?'700 ':'400 ')+size+'px "Hiragino Sans","Yu Gothic",Meiryo,sans-serif'}
+function wrap(text,width,size,bold=false){
+ font(size,bold);const lines=[];
+ for(const para of text.split('\n')){
+ let line='';
+ for(const ch of para){
+ if(line&&ctx.measureText(line+ch).width>width){lines.push(line);line=''}
+ line+=ch;
+ }
+ lines.push(line);
+ }
+ return lines;
+}
+function render(){
+ const link=$('download'),image=$('png');
+ try{
+ const left=56,cw=264,width=7*cw,rows=[];
+ let warning='';
+ for(let i=0;i<first+count;i+=7){
+ const cells=[];
+ for(let j=0;j<7;j++){
+ const d=i+j-first+1,e=record.days[d],lines=[];
+ if(e?.off)lines.push(['お休み',37,true]);
+ else if(e){
+ if(e.place)for(const line of wrap(e.place,cw-18,34))lines.push([line,34]);
+ if(e.start||e.end)lines.push([(e.start||'')+'〜'+(e.end||''),33]);
+ if(e.name||e.after){
+ const full=e.name+(e.after?'→'+e.after:'');
+ let names=wrap(full,cw-18,39,true);
+ if(e.after&&names.length>1)names=[...wrap(e.name,cw-18,36,true),...wrap('→'+e.after,cw-18,36,true)];
+ for(const line of names)lines.push([line,names.length>1?36:39,true]);
+ }
+ if(!warning&&((e.start||e.end)&&(!e.start||!e.end||e.start>=e.end)||e.after&&!e.name))warning=d+'日の時間または交代前の苗字を確認してください。';
+ }
+ cells.push({d,lines});
+ }
+ rows.push({cells,h:56+Math.max(174,...cells.map(c=>c.lines.length*51+26))});
+ }
+ const notes=record.notes?wrap(record.notes,width-8,37):[],order=record.order?wrap(record.order,width-8,39):[];
+ const bottom=210+rows.reduce((sum,r)=>sum+r.h,0);
+ const height=bottom+44+notes.length*56+90+order.length*58+48;
+ const scale=Math.min(1,Math.sqrt(14500000/(1960*height)),15000/height);
+ if(scale<0.5)throw Error('画像が大きすぎます。文面や改行を減らしてください。');
+ canvas.width=Math.ceil(1960*scale);canvas.height=Math.ceil(height*scale);ctx.scale(scale,scale);
+ ctx.fillStyle='white';ctx.fillRect(0,0,1960,height);ctx.strokeStyle='#111';ctx.lineWidth=3;ctx.textBaseline='middle';
+ function label(str,x,y,size,bold=false,center=true,max=cw-16){
+ font(size,bold);ctx.textAlign=center?'center':'left';ctx.fillStyle='#111';ctx.fillText(str,x,y,max);
+ }
+ label(year+'年 '+month+'月　鍵当番表'+(record.rev?' （改訂版）':''),980,72,65,true,true,width);
+ ctx.fillStyle='#eaeaea';ctx.fillRect(left,138,width,72);
+ weekdays.forEach((w,j)=>label(w,left+(j+.5)*cw,174,39,true));
+ ctx.beginPath();
+ function line(x,y,a,b){ctx.moveTo(x,y);ctx.lineTo(a,b)}
+ for(let j=0;j<=7;j++)line(left+j*cw,138,left+j*cw,bottom);
+ const bar=y=>line(left,y,left+width,y);bar(138);
+ let y=210;
+ for(const row of rows){
+ bar(y);bar(y+56);
+ row.cells.forEach(({d,lines},j)=>{
+ if(d<1||d>count)return;
+ const x=left+(j+.5)*cw;label(String(d),x,y+29,36,true);
+ lines.forEach(([str,size,bold],n)=>label(str,x,y+56+(row.h-56)/2+(n-(lines.length-1)/2)*51,size,bold));
+ });
+ y+=row.h;
+ }
+ bar(y);ctx.stroke();y+=72;
+ for(const line of notes){label(line,left+4,y,37,false,false,width-8);y+=56}
+ label('鍵当番の順番',left+4,y+24,42,true,false,width);y+=90;
+ for(const line of order){label(line,left+4,y,39,false,false,width-8);y+=58}
+ const url=canvas.toDataURL('image/png');
+ if(!url.startsWith('data:image/png'))throw Error('画像を作成できませんでした。文面を短くしてください。');
+ image.src=link.href=url;link.download='鍵当番表_'+key+(record.rev?'_改訂版':'')+'.png';
+ image.hidden=link.hidden=false;$('error').textContent=warning;
+ }catch(e){link.hidden=image.hidden=true;link.removeAttribute('href');image.removeAttribute('src');$('error').textContent=e.message}
+}
+function begin(){const now=new Date();$('app').hidden=false;openMonth(now.getFullYear()+'-'+pad(now.getMonth()+1))}
+if(local)begin();else connect();
+</script></body></html>
+
+
